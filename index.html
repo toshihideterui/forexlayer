@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Forex Layer</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400&family=Noto+Serif+JP:wght@200;300;400&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#040c08">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js'));</script>
+<style>
+:root{
+  --void:#040c08;--deep:#061410;--ink:#0a1e14;
+  --green:#00e87a;--green-dim:#006630;--green-bright:#40ffaa;
+  --red:#ff4444;--red-dim:#660010;--red-bright:#ff8080;
+  --gold:#c9a84c;--gold-bright:#f0d080;
+  --text:#c0ffd8;--text-dim:#304840;
+  --matrix:#00cc66;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{background:var(--void);color:var(--text);font-family:'Noto Serif JP',serif;font-weight:200;min-height:100vh;overflow-x:hidden;}
+#bgCanvas{position:fixed;inset:0;z-index:0;pointer-events:none;width:100%;height:100%;}
+.wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:0 20px;}
+
+header{text-align:center;padding:72px 0 28px;}
+.sigil{width:78px;height:78px;margin:0 auto 18px;}
+.sigil svg{width:100%;height:100%;animation:glow 2s ease-in-out infinite;}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 6px rgba(0,232,122,0.4))}50%{filter:drop-shadow(0 0 22px rgba(0,232,122,0.9))}}
+h1{font-family:'Cormorant Garamond',serif;font-weight:300;font-size:clamp(1.8rem,5vw,2.8rem);letter-spacing:0.25em;color:var(--green-bright);text-shadow:0 0 30px rgba(0,232,122,0.5);margin-bottom:6px;}
+.subtitle{font-size:0.68rem;letter-spacing:0.28em;color:var(--text-dim);margin-bottom:28px;}
+
+/* APIキー入力 */
+.form-box{border:1px solid rgba(0,232,122,0.15);padding:24px;background:rgba(6,20,16,0.75);backdrop-filter:blur(10px);margin-bottom:20px;position:relative;}
+.corner{position:absolute;width:12px;height:12px;border-color:var(--green-dim);border-style:solid;}
+.corner.tl{top:-1px;left:-1px;border-width:1px 0 0 1px;}
+.corner.tr{top:-1px;right:-1px;border-width:1px 1px 0 0;}
+.corner.bl{bottom:-1px;left:-1px;border-width:0 0 1px 1px;}
+.corner.br{bottom:-1px;right:-1px;border-width:0 1px 1px 0;}
+.field{margin-bottom:14px;}
+.field label{display:block;font-size:0.62rem;letter-spacing:0.15em;color:var(--text-dim);margin-bottom:5px;}
+.field input,.field textarea{width:100%;background:rgba(0,232,122,0.03);border:1px solid rgba(0,232,122,0.15);border-radius:1px;color:var(--text);padding:10px 14px;outline:none;font-family:'Share Tech Mono',monospace;font-size:0.82rem;transition:border-color .3s;}
+.field input:focus,.field textarea:focus{border-color:rgba(0,232,122,0.5);}
+.fetch-btn{width:100%;padding:14px;background:transparent;border:1px solid rgba(0,232,122,0.4);color:var(--green-bright);font-family:inherit;font-size:0.82rem;letter-spacing:0.2em;cursor:pointer;transition:all .3s;touch-action:manipulation;}
+.fetch-btn:hover{background:rgba(0,232,122,0.08);border-color:rgba(0,232,122,0.7);box-shadow:0 0 20px rgba(0,232,122,0.15);}
+.fetch-btn:disabled{opacity:0.4;cursor:not-allowed;}
+.error-msg{display:none;padding:10px 14px;border:1px solid rgba(255,68,68,0.3);color:#ff8080;font-size:0.72rem;line-height:1.8;margin-top:10px;}
+.error-msg.show{display:block;}
+
+/* レート表示 */
+.rate-panel{display:none;margin-bottom:20px;animation:fadeIn .6s ease;}
+.rate-panel.show{display:block;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+.rate-main{border:1px solid rgba(0,232,122,0.2);padding:28px 24px;background:rgba(6,20,16,0.8);backdrop-filter:blur(10px);margin-bottom:14px;text-align:center;position:relative;}
+.rate-pair{font-size:0.65rem;letter-spacing:0.25em;color:var(--text-dim);margin-bottom:8px;}
+.rate-value{font-family:'Share Tech Mono',monospace;font-size:clamp(2.8rem,10vw,5rem);letter-spacing:0.04em;line-height:1;margin-bottom:8px;}
+.rate-value.up{color:var(--green-bright);text-shadow:0 0 30px rgba(0,232,122,0.5);}
+.rate-value.down{color:var(--red-bright);text-shadow:0 0 30px rgba(255,68,68,0.5);}
+.rate-value.flat{color:var(--text);text-shadow:0 0 20px rgba(192,255,216,0.3);}
+.rate-change{font-family:'Share Tech Mono',monospace;font-size:0.9rem;margin-bottom:6px;}
+.rate-change.up{color:var(--green-bright);}
+.rate-change.down{color:var(--red-bright);}
+.rate-timestamp{font-size:0.6rem;letter-spacing:0.12em;color:var(--text-dim);}
+
+/* サブレート（他通貨） */
+.sub-rates{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;}
+.sub-rate-card{border:1px solid rgba(0,232,122,0.1);padding:12px;background:rgba(6,20,16,0.6);text-align:center;}
+.sub-rate-pair{font-size:0.58rem;letter-spacing:0.12em;color:var(--text-dim);margin-bottom:4px;}
+.sub-rate-val{font-family:'Share Tech Mono',monospace;font-size:0.9rem;color:var(--text);}
+
+/* チャート（ミニ） */
+.mini-chart{border:1px solid rgba(0,232,122,0.12);padding:16px;background:rgba(6,20,16,0.6);margin-bottom:14px;}
+.mini-chart-title{font-size:0.6rem;letter-spacing:0.18em;color:var(--text-dim);margin-bottom:10px;}
+canvas#rateChart{width:100%;display:block;}
+
+/* AIコメント */
+.ai-panel{border:1px solid rgba(0,232,122,0.15);padding:22px;background:rgba(6,20,16,0.75);backdrop-filter:blur(10px);margin-bottom:14px;position:relative;}
+.ai-label{font-size:0.62rem;letter-spacing:0.2em;color:var(--green-bright);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.ai-label::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green-bright);animation:blink 1.2s ease-in-out infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.2}}
+.ai-comment{font-size:0.85rem;line-height:2.1;letter-spacing:0.05em;color:var(--text);white-space:pre-wrap;}
+.ai-disclaimer{font-size:0.6rem;color:var(--text-dim);margin-top:10px;padding-top:10px;border-top:1px solid rgba(0,232,122,0.08);line-height:1.8;}
+
+/* 予測バー */
+.prediction-bar{border:1px solid rgba(0,232,122,0.12);padding:16px;background:rgba(6,20,16,0.6);margin-bottom:14px;}
+.pred-title{font-size:0.6rem;letter-spacing:0.18em;color:var(--text-dim);margin-bottom:12px;}
+.pred-scale{position:relative;height:28px;background:rgba(0,232,122,0.04);border:1px solid rgba(0,232,122,0.15);border-radius:2px;overflow:hidden;margin-bottom:6px;}
+.pred-fill-down{position:absolute;left:0;top:0;height:100%;background:linear-gradient(to right,rgba(255,68,68,0.5),rgba(255,68,68,0.15));transition:width .8s ease;}
+.pred-fill-up{position:absolute;right:0;top:0;height:100%;background:linear-gradient(to left,rgba(0,232,122,0.5),rgba(0,232,122,0.15));transition:width .8s ease;}
+.pred-needle{position:absolute;top:0;width:2px;height:100%;background:var(--gold-bright);transform:translateX(-50%);transition:left .8s ease;}
+.pred-labels{display:flex;justify-content:space-between;font-family:'Share Tech Mono',monospace;font-size:0.58rem;color:var(--text-dim);}
+.pred-signal{text-align:center;font-size:0.75rem;letter-spacing:0.15em;margin-top:8px;}
+.pred-signal.bullish{color:var(--green-bright);}
+.pred-signal.bearish{color:var(--red-bright);}
+.pred-signal.neutral{color:var(--gold-bright);}
+
+.refresh-btn{width:100%;padding:12px;background:transparent;border:1px solid rgba(0,232,122,0.25);color:var(--text-dim);font-family:inherit;font-size:0.75rem;letter-spacing:0.18em;cursor:pointer;transition:all .3s;touch-action:manipulation;margin-bottom:20px;}
+.refresh-btn:hover{border-color:rgba(0,232,122,0.5);color:var(--text);}
+
+/* ローディング */
+.loading{display:none;text-align:center;padding:40px 0;}
+.loading.show{display:block;}
+.scan-line{width:60px;height:60px;margin:0 auto 18px;border:2px solid var(--green-dim);border-top-color:var(--green-bright);border-radius:50%;animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-family:'Share Tech Mono',monospace;font-size:0.72rem;letter-spacing:0.2em;color:var(--text-dim);animation:ft 1.2s ease-in-out infinite;}
+@keyframes ft{0%,100%{opacity:0.3}50%{opacity:1}}
+
+footer{text-align:center;padding:24px 0 60px;font-size:0.58rem;letter-spacing:0.15em;color:var(--text-dim);}
+</style>
+</head>
+<body>
+<canvas id="bgCanvas"></canvas>
+<div class="wrap">
+  <header>
+    <div class="sigil">
+      <svg viewBox="0 0 78 78" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="39" cy="39" r="36" stroke="#00e87a" stroke-width="0.6" opacity="0.5"/>
+        <circle cx="39" cy="39" r="26" stroke="#00e87a" stroke-width="0.3" opacity="0.3"/>
+        <!-- チャートライン -->
+        <polyline points="16,52 24,44 30,48 36,34 42,38 48,26 54,30 62,18" stroke="#00e87a" stroke-width="1.5" fill="none" opacity="0.8"/>
+        <!-- 上昇矢印 -->
+        <polyline points="58,18 62,18 62,22" stroke="#00e87a" stroke-width="1.5" fill="none"/>
+        <!-- ¥$ -->
+        <text x="26" y="64" font-size="9" fill="#00e87a" opacity="0.7" font-family="monospace">¥/$</text>
+        <!-- 光線 -->
+        <line x1="39" y1="2" x2="39" y2="10" stroke="#00e87a" stroke-width="0.5" opacity="0.4"/>
+        <line x1="39" y1="68" x2="39" y2="76" stroke="#00e87a" stroke-width="0.5" opacity="0.4"/>
+        <line x1="2" y1="39" x2="10" y2="39" stroke="#00e87a" stroke-width="0.5" opacity="0.4"/>
+        <line x1="68" y1="39" x2="76" y2="39" stroke="#00e87a" stroke-width="0.5" opacity="0.4"/>
+      </svg>
+    </div>
+    <h1>Forex Layer</h1>
+    <p class="subtitle">為替レート ＋ AI分析</p>
+  </header>
+
+  <!-- 入力 -->
+  <div class="form-box" id="formBox">
+    <div class="corner tl"></div><div class="corner tr"></div>
+    <div class="corner bl"></div><div class="corner br"></div>
+    <div class="field">
+      <label>⚡ Groq APIキー（AIコメント用）</label>
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <textarea id="apiKey" rows="2" placeholder="gsk_..." style="flex:1;resize:vertical;-webkit-text-security:disc;text-security:disc"></textarea>
+        <button onclick="toggleKey()" id="toggleBtn" style="padding:10px 12px;background:transparent;border:1px solid rgba(0,232,122,0.2);color:var(--text-dim);font-size:0.72rem;cursor:pointer;white-space:nowrap">表示</button>
+      </div>
+      <p style="font-size:0.6rem;color:var(--text-dim);margin-top:5px;line-height:1.8">為替データは無料APIから取得。AIコメントにGroq APIキーが必要です。</p>
+    </div>
+    <button class="fetch-btn" onclick="fetchAll()" id="fetchBtn">レートを取得してAI分析する</button>
+    <div class="error-msg" id="errorMsg"></div>
+  </div>
+
+  <!-- ローディング -->
+  <div class="loading" id="loadingEl">
+    <div class="scan-line"></div>
+    <p class="loading-text" id="loadingText">マーケットデータを取得中…</p>
+  </div>
+
+  <!-- レートパネル -->
+  <div class="rate-panel" id="ratePanel">
+    <!-- メインレート -->
+    <div class="rate-main" style="position:relative">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="rate-pair">USD / JPY</div>
+      <div class="rate-value" id="rateValue">---</div>
+      <div class="rate-change" id="rateChange"></div>
+      <div class="rate-timestamp" id="rateTimestamp"></div>
+    </div>
+
+    <!-- サブレート -->
+    <div class="sub-rates">
+      <div class="sub-rate-card">
+        <div class="sub-rate-pair">EUR/JPY</div>
+        <div class="sub-rate-val" id="eurjpy">---</div>
+      </div>
+      <div class="sub-rate-card">
+        <div class="sub-rate-pair">GBP/JPY</div>
+        <div class="sub-rate-val" id="gbpjpy">---</div>
+      </div>
+      <div class="sub-rate-card">
+        <div class="sub-rate-pair">EUR/USD</div>
+        <div class="sub-rate-val" id="eurusd">---</div>
+      </div>
+    </div>
+
+    <!-- ミニチャート -->
+    <div class="mini-chart">
+      <div class="mini-chart-title">レート履歴（直近取得分）</div>
+      <canvas id="rateChart" height="80"></canvas>
+    </div>
+
+    <!-- 予測バー -->
+    <div class="prediction-bar">
+      <div class="pred-title">AIシグナル（参考値 / 投資助言ではありません）</div>
+      <div class="pred-scale">
+        <div class="pred-fill-down" id="predDown" style="width:50%"></div>
+        <div class="pred-fill-up" id="predUp" style="width:50%"></div>
+        <div class="pred-needle" id="predNeedle" style="left:50%"></div>
+      </div>
+      <div class="pred-labels">
+        <span>円高 ▼</span>
+        <span>中立</span>
+        <span>▲ 円安</span>
+      </div>
+      <div class="pred-signal" id="predSignal"></div>
+    </div>
+
+    <!-- AIコメント -->
+    <div class="ai-panel">
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="ai-label">AI MARKET ANALYSIS</div>
+      <div class="ai-comment" id="aiComment">分析中…</div>
+      <div class="ai-disclaimer">⚠️ このAIコメントは情報提供のみを目的としており、投資助言・売買推奨ではありません。実際の投資判断はご自身の責任で行ってください。</div>
+    </div>
+
+    <button class="refresh-btn" onclick="fetchAll()">🔄 データを更新する</button>
+  </div>
+
+  <footer><p>Forex Layer — 為替レート・AI分析 / 投資助言ではありません</p></footer>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+// ストレージ・ユーティリティ
+// ══════════════════════════════════════════
+function storageSave(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+function storageLoad(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+
+function toggleKey(){
+  const el=document.getElementById('apiKey');
+  const btn=document.getElementById('toggleBtn');
+  const h=el.style.webkitTextSecurity!=='none';
+  el.style.webkitTextSecurity=h?'none':'disc';
+  el.style.textSecurity=h?'none':'disc';
+  btn.textContent=h?'隠す':'表示';
+}
+
+// レート履歴（セッション内）
+let rateHistory=[];
+let prevRate=null;
+
+// ══════════════════════════════════════════
+// メイン処理
+// ══════════════════════════════════════════
+async function fetchAll(){
+  const apiKey=document.getElementById('apiKey').value.trim();
+  document.getElementById('errorMsg').className='error-msg';
+
+  if(!apiKey){
+    document.getElementById('errorMsg').textContent='Groq APIキーを入力してください';
+    document.getElementById('errorMsg').className='error-msg show';
+    return;
+  }
+  storageSave('forexlayer_key',apiKey);
+
+  document.getElementById('loadingEl').className='loading show';
+  document.getElementById('ratePanel').className='rate-panel';
+  document.getElementById('loadingText').textContent='マーケットデータを取得中…';
+
+  try{
+    // ── 為替レート取得（ExchangeRate-API 無料）
+    const res=await fetch('https://api.exchangerate-api.com/v4/latest/USD');
+    if(!res.ok) throw new Error('レートの取得に失敗しました');
+    const data=await res.json();
+
+    const usdjpy=data.rates['JPY'];
+    const eurjpy=data.rates['JPY']/data.rates['EUR'];
+    const gbpjpy=data.rates['JPY']/data.rates['GBP'];
+    const eurusd=1/data.rates['EUR'];
+
+    // 変動計算
+    const change=prevRate?usdjpy-prevRate:0;
+    prevRate=usdjpy;
+    rateHistory.push(usdjpy);
+    if(rateHistory.length>20) rateHistory.shift();
+
+    // UI更新
+    const rateEl=document.getElementById('rateValue');
+    rateEl.textContent=usdjpy.toFixed(3);
+    if(change>0){rateEl.className='rate-value up';}
+    else if(change<0){rateEl.className='rate-value down';}
+    else{rateEl.className='rate-value flat';}
+
+    const changeEl=document.getElementById('rateChange');
+    if(change!==0){
+      const sign=change>0?'▲':'▼';
+      changeEl.textContent=`${sign} ${Math.abs(change).toFixed(3)}`;
+      changeEl.className=`rate-change ${change>0?'up':'down'}`;
+    } else {
+      changeEl.textContent='初回取得';
+      changeEl.className='rate-change';
+    }
+
+    const now=new Date();
+    document.getElementById('rateTimestamp').textContent=
+      `更新: ${now.toLocaleDateString('ja-JP')} ${now.toLocaleTimeString('ja-JP')}`;
+
+    document.getElementById('eurjpy').textContent=eurjpy.toFixed(2);
+    document.getElementById('gbpjpy').textContent=gbpjpy.toFixed(2);
+    document.getElementById('eurusd').textContent=eurusd.toFixed(4);
+
+    // ミニチャート描画
+    drawMiniChart();
+
+    // ── AIコメント生成
+    document.getElementById('loadingText').textContent='AI分析中…';
+
+    const changeDesc=change===0?'初回取得（前回比較なし）':
+      `前回比 ${change>0?'+':'-'}${Math.abs(change).toFixed(3)}円（${change>0?'円安':'円高'}）`;
+
+    const prompt=`あなたはFXのテクニカルアナリストです。
+以下の為替データを元に、短期（5〜15分程度）の相場見通しについて、テクニカル分析風のコメントを日本語で200〜300文字で生成してください。
+
+【現在のUSD/JPY】${usdjpy.toFixed(3)}円
+【変動】${changeDesc}
+【EUR/JPY】${eurjpy.toFixed(2)}円
+【GBP/JPY】${gbpjpy.toFixed(2)}円
+
+注意：投資助言ではなく、あくまで参考情報・エンターテイメントとして、テクニカル風の表現で書いてください。
+最後に必ず「※投資判断はご自身で」と添えてください。
+また、コメントの最後にシグナルを「SIGNAL:BULLISH」「SIGNAL:BEARISH」「SIGNAL:NEUTRAL」のいずれかで示してください。`;
+
+    const groqRes=await fetch('https://api.groq.com/openai/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},
+      body:JSON.stringify({
+        model:'llama-3.3-70b-versatile',
+        max_tokens:600, temperature:0.8,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const groqData=await groqRes.json();
+    let comment=groqData.choices?.[0]?.message?.content||'AIコメントの取得に失敗しました';
+
+    // シグナル抽出
+    let signal='NEUTRAL';
+    if(comment.includes('SIGNAL:BULLISH')) signal='BULLISH';
+    else if(comment.includes('SIGNAL:BEARISH')) signal='BEARISH';
+    comment=comment.replace(/SIGNAL:(BULLISH|BEARISH|NEUTRAL)/,'').trim();
+
+    document.getElementById('aiComment').textContent=comment;
+    updatePredBar(signal);
+
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('ratePanel').className='rate-panel show';
+
+  }catch(err){
+    document.getElementById('loadingEl').className='loading';
+    document.getElementById('errorMsg').textContent='エラー: '+err.message.slice(0,80);
+    document.getElementById('errorMsg').className='error-msg show';
+  }
+}
+
+// ══════════════════════════════════════════
+// 予測バー更新
+// ══════════════════════════════════════════
+function updatePredBar(signal){
+  const needle=document.getElementById('predNeedle');
+  const up=document.getElementById('predUp');
+  const down=document.getElementById('predDown');
+  const sigEl=document.getElementById('predSignal');
+
+  let pos=50, upPct=50, downPct=50, label='', cls='neutral';
+  if(signal==='BULLISH'){
+    pos=72; upPct=28; downPct=72;
+    label='📈 円安シグナル（参考）'; cls='bullish';
+  } else if(signal==='BEARISH'){
+    pos=28; upPct=72; downPct=28;
+    label='📉 円高シグナル（参考）'; cls='bearish';
+  } else {
+    label='⚖️ 中立シグナル（参考）'; cls='neutral';
+  }
+
+  setTimeout(()=>{
+    needle.style.left=pos+'%';
+    up.style.width=(100-pos)+'%';
+    down.style.width=pos+'%';
+  },100);
+  sigEl.textContent=label;
+  sigEl.className='pred-signal '+cls;
+}
+
+// ══════════════════════════════════════════
+// ミニチャート
+// ══════════════════════════════════════════
+function drawMiniChart(){
+  const canvas=document.getElementById('rateChart');
+  const ctx=canvas.getContext('2d');
+  canvas.width=canvas.offsetWidth||320;
+  const W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  if(rateHistory.length<2){
+    ctx.fillStyle='rgba(0,232,122,0.1)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='rgba(0,232,122,0.3)';
+    ctx.font='11px monospace'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('データ取得後にチャート表示', W/2, H/2);
+    return;
+  }
+
+  const min=Math.min(...rateHistory)-0.5;
+  const max=Math.max(...rateHistory)+0.5;
+  const toY=v=>H-((v-min)/(max-min))*(H-8)-4;
+  const toX=i=>(i/(rateHistory.length-1))*W;
+
+  // グリッド
+  ctx.strokeStyle='rgba(0,232,122,0.08)'; ctx.lineWidth=1;
+  for(let i=0;i<4;i++){
+    const y=H/4*i;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+
+  // ライン
+  const last=rateHistory[rateHistory.length-1];
+  const first=rateHistory[0];
+  const lineColor=last>=first?'#00e87a':'#ff4444';
+
+  ctx.strokeStyle=lineColor; ctx.lineWidth=2;
+  ctx.beginPath();
+  rateHistory.forEach((v,i)=>{
+    i===0?ctx.moveTo(toX(i),toY(v)):ctx.lineTo(toX(i),toY(v));
+  });
+  ctx.stroke();
+
+  // 塗り
+  ctx.beginPath();
+  rateHistory.forEach((v,i)=>i===0?ctx.moveTo(toX(i),toY(v)):ctx.lineTo(toX(i),toY(v)));
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+  const grd=ctx.createLinearGradient(0,0,0,H);
+  grd.addColorStop(0,last>=first?'rgba(0,232,122,0.3)':'rgba(255,68,68,0.3)');
+  grd.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=grd; ctx.fill();
+
+  // 現在値
+  const ly=toY(last);
+  ctx.strokeStyle=lineColor; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+  ctx.beginPath(); ctx.moveTo(0,ly); ctx.lineTo(W,ly); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle=lineColor; ctx.font='10px monospace'; ctx.textAlign='right';
+  ctx.fillText(last.toFixed(3), W-4, ly-4);
+}
+
+// ══════════════════════════════════════════
+// Background Canvas（マトリックス風）
+// ══════════════════════════════════════════
+(function(){
+  const canvas=document.getElementById('bgCanvas');
+  const ctx=canvas.getContext('2d');
+  function resize(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+  resize(); window.addEventListener('resize',()=>{resize();initMatrix();});
+
+  const CHARS='0123456789.+-×÷¥$€£USDJPYEUR';
+  let columns=[];
+  function initMatrix(){
+    const cols=Math.floor(canvas.width/18);
+    columns=Array.from({length:cols},(_,i)=>({
+      x:i*18, y:Math.random()*canvas.height,
+      speed:Math.random()*1.5+0.5,
+      chars:Array.from({length:Math.floor(Math.random()*8+4)},()=>CHARS[Math.floor(Math.random()*CHARS.length)]),
+    }));
+  }
+  initMatrix();
+
+  let frame=0;
+  function draw(){
+    ctx.fillStyle='rgba(4,12,8,0.18)'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    if(frame===0){ctx.fillStyle='#040c08';ctx.fillRect(0,0,canvas.width,canvas.height);}
+
+    columns.forEach(col=>{
+      col.chars.forEach((ch,i)=>{
+        const y=col.y-i*16;
+        if(y<0||y>canvas.height) return;
+        const alpha=1-i/col.chars.length;
+        ctx.globalAlpha=alpha*0.35;
+        ctx.fillStyle=i===0?'#c0ffd8':'#006630';
+        ctx.font=`${i===0?13:11}px 'Share Tech Mono',monospace`;
+        ctx.fillText(ch,col.x,y);
+      });
+      col.y+=col.speed;
+      if(col.y-col.chars.length*16>canvas.height){
+        col.y=0;
+        col.chars=col.chars.map(()=>CHARS[Math.floor(Math.random()*CHARS.length)]);
+      }
+      // ランダムに文字を変化
+      if(Math.random()<0.05) col.chars[Math.floor(Math.random()*col.chars.length)]=CHARS[Math.floor(Math.random()*CHARS.length)];
+    });
+
+    ctx.globalAlpha=1;
+    frame++; requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// APIキー復元
+window.addEventListener('DOMContentLoaded',()=>{
+  const k=storageLoad('forexlayer_key');
+  if(k){const el=document.getElementById('apiKey');if(el)el.value=k;}
+});
+</script>
+</body>
+</html>
